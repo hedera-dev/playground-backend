@@ -118,7 +118,13 @@ func (v *Verifier) verifyToken(token string) (string, string, error) {
 	if acc == "" {
 		return "", "", errors.New("missing accountId/sub")
 	}
-	return acc, footerPurpose(tok.Footer()), nil
+	purpose := footerPurpose(tok.Footer())
+	if purpose == "upstream" {
+		if exp, err := tok.GetExpiration(); err != nil || !exp.After(time.Now()) {
+			purpose = ""
+		}
+	}
+	return acc, purpose, nil
 }
 
 func footerPurpose(footer []byte) string {
