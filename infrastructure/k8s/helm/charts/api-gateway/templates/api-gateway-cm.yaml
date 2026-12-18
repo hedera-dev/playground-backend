@@ -148,9 +148,10 @@ data:
         http-request deny deny_status 403 if is_options_request !origin_allowed
         
         # IP-based rate limiting (using separate table)
-        http-request track-sc1 var(txn.client_ip) table ip_rate_limit
+        acl from_portal_proxy var(txn.spoe.token_purpose) -m str upstream
+        http-request track-sc1 var(txn.client_ip) table ip_rate_limit if !from_portal_proxy
         acl ip_rate_limit_exceeded sc_http_req_rate(1) gt 180
-        http-request deny deny_status 429 if ip_rate_limit_exceeded !is_health_check
+        http-request deny deny_status 429 if ip_rate_limit_exceeded !is_health_check !from_portal_proxy
         
         # Path restrictions - only allow /api/playground/assistant paths
         acl allowed_path path_beg /api/playground/assistant
