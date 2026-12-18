@@ -18,7 +18,7 @@ Request → HAProxy → SPOE Filter → spoe-auth → HAProxy → Backend
 1. **HAProxy** receives HTTP request
 2. **SPOE Filter** sends headers to spoe-auth service
 3. **spoe-auth** validates PASETO token
-4. **HAProxy** receives authentication result and user_id
+4. **HAProxy** receives authentication result, user_id and token_purpose (the `purpose` of the token footer; the portal API proxy signs `upstream`)
 5. **Backend** receives request with X-User-ID header
 
 ## Quick Start

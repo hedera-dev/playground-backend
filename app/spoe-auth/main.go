@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -73,8 +74,8 @@ func newVerifier(pubHex string, ignoreExp bool, aud, iss, accountField string) (
 	}, nil
 }
 
-// verifyToken returns the extracted accountID if valid, otherwise error
-func (v *Verifier) verifyToken(token string) (string, error) {
+// verifyToken returns the extracted accountID and the footer purpose if valid, otherwise error
+func (v *Verifier) verifyToken(token string) (string, string, error) {
 	debugLog("verifyToken called with token length: %d", len(token))
 	token = strings.TrimSpace(token)
 	if strings.HasPrefix(strings.ToLower(token), "bearer ") {
@@ -98,7 +99,7 @@ func (v *Verifier) verifyToken(token string) (string, error) {
 	tok, err := parser.ParseV4Public(v.pub, token, nil)
 	if err != nil {
 		debugLog("token verification failed: %v", err)
-		return "", err
+		return "", "", err
 	}
 	debugLog("token verification successful")
 
@@ -115,9 +116,19 @@ func (v *Verifier) verifyToken(token string) (string, error) {
 		}
 	}
 	if acc == "" {
-		return "", errors.New("missing accountId/sub")
+		return "", "", errors.New("missing accountId/sub")
 	}
-	return acc, nil
+	return acc, footerPurpose(tok.Footer()), nil
+}
+
+func footerPurpose(footer []byte) string {
+	var f struct {
+		Purpose string `json:"purpose"`
+	}
+	if len(footer) == 0 || json.Unmarshal(footer, &f) != nil {
+		return ""
+	}
+	return f.Purpose
 }
 
 /* -------------------------
@@ -163,7 +174,7 @@ func startHTTP(v *Verifier, addr, adminAPIKey string) error {
 			return
 		}
 
-		if _, err := v.verifyToken(auth); err != nil {
+		if _, _, err := v.verifyToken(auth); err != nil {
 			debugLog("Token verification failed: %v", err)
 			http.Error(w, `{"message":"Invalid or expired token"}`, http.StatusUnauthorized)
 			return
@@ -288,7 +299,7 @@ func startSPOE(v *Verifier, addr string, s spoeSettings) error {
 		
 		debugLog("SPOE: Token found from %s, length: %d", tokenSource, len(token))
 
-		userId, err := v.verifyToken(token)
+		userId, purpose, err := v.verifyToken(token)
 		if err != nil {
 			debugLog("SPOE: Token verification failed: %v", err)
 			req.Actions.SetVar(action.ScopeTransaction, "auth_ok", false)
@@ -299,6 +310,7 @@ func startSPOE(v *Verifier, addr string, s spoeSettings) error {
 		debugLog("SPOE: Token verification successful, user_id: %s", userId)
 		req.Actions.SetVar(action.ScopeTransaction, "auth_ok", true)
 		req.Actions.SetVar(action.ScopeTransaction, "user_id", userId)
+		req.Actions.SetVar(action.ScopeTransaction, "token_purpose", purpose)
 		req.Actions.SetVar(action.ScopeTransaction, "reason", "ok")
 	}
 
